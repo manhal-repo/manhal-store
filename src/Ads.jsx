@@ -1,71 +1,119 @@
-import { useEffect, useRef, useState } from 'react'
-import { ADS } from './ads.config.js'
 
-// وحدة إعلان: تُبلغ بحالة "filled" فقط إذا ظهر إعلان فعلًا
-export function AdSlot({ slot, onStatus, style }) {
-  const ref = useRef(null)
+import { useEffect, useState } from 'react'
+
+const APPS = [
+  {
+    id: 'printer',
+    name: 'Universal Printer',
+    subtitle: 'اكتشف تطبيق Universal Printer',
+    description: 'حمّل التطبيق واستمتع بخدمات الطباعة.',
+    url: 'https://play.google.com/store/apps/details?id=com.devbelmel.universalprinter',
+    icon: '🖨️',
+  },
+  {
+    id: 'baqati',
+    name: 'Baqati',
+    subtitle: 'اكتشف تطبيق Baqati',
+    description: 'اكتشف تطبيق باقاتي وحمّله الآن.',
+    url: 'https://play.google.com/store/apps/details?id=com.devbelmel.baqati',
+    icon: '📱',
+  },
+]
+
+// اختيار تطبيق عشوائي
+function getRandomApp() {
+  return APPS[Math.floor(Math.random() * APPS.length)]
+}
+
+// وحدة الإعلان الترويجي
+export function AdSlot({ onStatus, style }) {
+  const [app] = useState(getRandomApp)
+
   useEffect(() => {
-    const el = ref.current
-    if (ADS.testMode) {
-      const t = setTimeout(() => onStatus?.('filled'), 1000)
-      return () => clearTimeout(t)
-    }
-    try { (window.adsbygoogle = window.adsbygoogle || []).push({}) } catch {}
-    const check = () => {
-      const s = el.getAttribute('data-ad-status')
-      if (!s) return
-      onStatus?.(s === 'filled' && el.offsetHeight > 0 ? 'filled' : 'unfilled')
-    }
-    const mo = new MutationObserver(check)
-    mo.observe(el, { attributes: true, attributeFilter: ['data-ad-status'] })
-    return () => mo.disconnect()
+    onStatus?.('filled')
   }, [])
-  if (ADS.testMode) return <div className="fakead" style={style}>إعلان تجريبي</div>
+
   return (
-    <ins ref={ref} className="adsbygoogle" style={{ display: 'block', ...style }}
-      data-ad-client={ADS.client} data-ad-slot={slot}
-      data-ad-format="auto" data-full-width-responsive="true" />
+    <a
+      href={app.url}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="promo-ad"
+      style={style}
+    >
+      <span className="promo-icon">{app.icon}</span>
+      <div className="promo-content">
+        <strong>{app.name}</strong>
+        <span>{app.description}</span>
+        <span className="promo-link">عرض في Google Play ↗</span>
+      </div>
+    </a>
   )
 }
 
+// الإعلان الثابت
 export function Banner() {
-  return <div className="banner"><AdSlot slot={ADS.bannerSlot} style={{ minHeight: 60 }} /></div>
+  return (
+    <div className="banner">
+      <AdSlot style={{ minHeight: 70 }} />
+    </div>
+  )
 }
 
-// إعلان منبثق: لا يستدعي onDone إلا بعد: تحميل ← ظهور فعلي ← انتهاء العدّاد ← ضغط "متابعة"
+// الإعلان المنبثق
 export function Interstitial({ title, onDone, onCancel }) {
-  const [state, setState] = useState('loading') // loading | showing | ready | failed
-  const [left, setLeft] = useState(ADS.countdown)
-  const [attempt, setAttempt] = useState(0)
+  const [left, setLeft] = useState(5)
+  const [app] = useState(getRandomApp)
 
   useEffect(() => {
-    if (state !== 'loading') return
-    const t = setTimeout(() => setState('failed'), ADS.loadTimeout)
-    return () => clearTimeout(t)
-  }, [state, attempt])
+    if (left <= 0) return
 
-  useEffect(() => {
-    if (state !== 'showing') return
-    if (left <= 0) { setState('ready'); return }
-    const t = setTimeout(() => setLeft((n) => n - 1), 1000)
-    return () => clearTimeout(t)
-  }, [state, left])
+    const timer = setTimeout(() => {
+      setLeft(n => n - 1)
+    }, 1000)
 
-  const onStatus = (s) => setState((cur) => cur !== 'loading' ? cur : s === 'filled' ? 'showing' : 'failed')
-  const retry = () => { setLeft(ADS.countdown); setState('loading'); setAttempt((n) => n + 1) }
+    return () => clearTimeout(timer)
+  }, [left])
 
   return (
     <div className="overlay">
       <div className="modal">
         <h3>{title}</h3>
-        <AdSlot key={attempt} slot={ADS.popupSlot} onStatus={onStatus} style={{ minHeight: 250 }} />
-        {state === 'loading' && <p className="muted">جارٍ تحميل الإعلان…</p>}
-        {state === 'showing' && <p className="muted">يمكنك المتابعة بعد {left} ثانية</p>}
-        {state === 'failed' && <p className="err">تعذّر عرض الإعلان (قد يكون مانع الإعلانات مفعّلًا). لا يمكن المتابعة بدونه.</p>}
+
+        <div className="promo-popup">
+          <span className="promo-icon">{app.icon}</span>
+
+          <h3>{app.name}</h3>
+          <p>{app.description}</p>
+
+          <a
+            className="btn"
+            href={app.url}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            عرض التطبيق في Google Play
+          </a>
+        </div>
+
+        {left > 0 && (
+          <p className="muted">
+            يمكنك المتابعة بعد {left} ثانية
+          </p>
+        )}
+
         <div className="actions">
-          {state === 'ready' && <button className="btn" onClick={onDone}>متابعة</button>}
-          {state === 'failed' && <button className="btn" onClick={retry}>إعادة المحاولة</button>}
-          {onCancel && <button className="btn ghost" onClick={onCancel}>إلغاء</button>}
+          {left === 0 && (
+            <button className="btn" onClick={onDone}>
+              متابعة
+            </button>
+          )}
+
+          {onCancel && (
+            <button className="btn ghost" onClick={onCancel}>
+              إلغاء
+            </button>
+          )}
         </div>
       </div>
     </div>
